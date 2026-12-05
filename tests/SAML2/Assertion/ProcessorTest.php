@@ -61,8 +61,10 @@ class ProcessorTest extends MockeryTestCase
         foreach ($testData as $assertions) {
             $this->decrypter
                 ->shouldReceive('decrypt')
-                ->andReturn(new \SAML2\Assertion())
-                ->shouldReceive('isEncryptionRequired');
+                ->andReturn(new \SAML2\Assertion());
+            $this->decrypter
+                ->shouldReceive('isEncryptionRequired')
+                ->andReturn(false);
 
             $collection = new \SAML2\Utilities\ArrayCollection($assertions);
             $result = $this->processor->decryptAssertions($collection);
