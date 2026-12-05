@@ -39,7 +39,7 @@ class MessageTest extends \Mockery\Adapter\Phpunit\MockeryTestCase
 AUTHNREQUEST
         );
 
-        $privateKey = CertificatesMock::getPrivateKey();
+        $privateKey = CertificatesMock::getPrivateKeySha256();
 
         $unsignedMessage = Message::fromXML($authnRequest->documentElement);
         $unsignedMessage->setSignatureKey($privateKey);
@@ -47,7 +47,7 @@ AUTHNREQUEST
 
         $signedMessage = Message::fromXML($unsignedMessage->toSignedXML());
 
-        $this->assertEquals($privateKey->getAlgorith(), $signedMessage->getSignatureMethod());
+        $this->assertEquals($privateKey->getAlgorithm(), $signedMessage->getSignatureMethod());
     }
 
 
@@ -144,7 +144,7 @@ AUTHNREQUEST
         $response = new \DOMDocument();
         $response->load(__DIR__ . '/Response/response.xml');
 
-        $privateKey = CertificatesMock::getPrivateKey();
+        $privateKey = CertificatesMock::getPrivateKeySha256();
 
         $unsignedMessage = Message::fromXML($response->documentElement);
         $unsignedMessage->setSignatureKey($privateKey);
@@ -152,7 +152,7 @@ AUTHNREQUEST
 
         $signedMessage = Message::fromXML($unsignedMessage->toSignedXML());
 
-        $this->assertEquals($privateKey->getAlgorith(), $signedMessage->getSignatureMethod());
+        $this->assertEquals($privateKey->getAlgorithm(), $signedMessage->getSignatureMethod());
     }
 
 
