@@ -59,7 +59,8 @@ class ProcessorTest extends MockeryTestCase
             $this->decrypter
                 ->shouldReceive('decrypt')
                 ->andReturn(new \SAML2\Assertion())
-                ->shouldReceive('isEncryptionRequired');
+                ->shouldReceive('isEncryptionRequired')
+                ->andReturn(false);
 
             $collection = new \SAML2\Utilities\ArrayCollection($assertions);
             $result = $this->processor->decryptAssertions($collection);
