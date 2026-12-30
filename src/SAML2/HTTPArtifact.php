@@ -53,7 +53,29 @@ class HTTPArtifact extends Binding
         $artifactData = $message->toUnsignedXML();
         $artifactDataString = $artifactData->ownerDocument->saveXML($artifactData);
 
-        $store->set('artifact', $artifact, $artifactDataString, Temporal::getTime() + (15 * 60));
+        // SAML 2.0 Core (oasis-sstc-saml-core-2.0-os), Section 3.5.3: Processing Rules
+        // "Some SAML protocol messages, most particularly the <AuthnRequest> message in some profiles, MAY
+        // be intended for consumption by any party that receives it and can respond appropriately. In most other
+        // cases, however, a message is intended for a specific entity. In such cases, the artifact when issued MUST
+        // be associated with the intended recipient of the message that the artifact represents. If the artifact issuer
+        // receives an <ArtifactResolve> message from a requester that cannot authenticate itself as the
+        // original intended recipient, then the artifact issuer MUST return an empty response."
+        //
+        // Associate the artifact with the intended recipient Service Provider (SP) entity ID.
+        $spEntityId = null;
+        if ($this->spMetadata instanceof Configuration) {
+            $spEntityId = $this->spMetadata->getOptionalString('entityid', null);
+        }
+
+        $store->set(
+            'artifact',
+            $artifact,
+            [
+                'sp' => $spEntityId,
+                'response' => $artifactDataString,
+            ],
+            Temporal::getTime() + (15 * 60),
+        );
 
         $params = [
             'SAMLart' => $artifact,
@@ -148,6 +170,25 @@ class HTTPArtifact extends Binding
         /** @var \SAML2\ArtifactResponse $artifactResponse */
         $artifactResponse = $soap->send($ar, $this->spMetadata, $idpMetadata);
 
+        $samlResponse = $this->extractMessage($artifactResponse, $idpMetadata->getString('entityid'));
+
+        if (isset($_REQUEST['RelayState'])) {
+            $samlResponse->setRelayState($_REQUEST['RelayState']);
+        }
+
+        return $samlResponse;
+    }
+
+
+    /**
+     * Extract the message embedded in an ArtifactResponse.
+     *
+     * @param \SAML2\ArtifactResponse $artifactResponse
+     * @param string $idpEntityId The entity the artifact was resolved at.
+     * @throws \Exception
+     */
+    private function extractMessage(ArtifactResponse $artifactResponse, string $idpEntityId): Message
+    {
         if (!$artifactResponse->isSuccess()) {
             throw new Exception('Received error from ArtifactResolutionService.');
         }
@@ -162,8 +203,29 @@ class HTTPArtifact extends Binding
         $samlResponse = Message::fromXML($xml);
         $samlResponse->addValidator([get_class($this), 'validateSignature'], $artifactResponse);
 
-        if (isset($_REQUEST['RelayState'])) {
-            $samlResponse->setRelayState($_REQUEST['RelayState']);
+        // The ArtifactResponse only vouches for messages issued by the entity the artifact was resolved at.
+        $issuers = [$samlResponse->getIssuer()];
+        if ($issuers[0] === null && $samlResponse instanceof Response) {
+            $issuers = [];
+            foreach ($samlResponse->getAssertions() as $assertion) {
+                if ($assertion instanceof Assertion) {
+                    $issuers[] = $assertion->getIssuer();
+                }
+            }
+        }
+
+        if ($issuers === [] || in_array(null, $issuers, true)) {
+            throw new Exception('Missing issuer in message received through artifact resolution.');
+        }
+
+        foreach ($issuers as $issuer) {
+            if ($issuer->getValue() !== $idpEntityId) {
+                throw new Exception(sprintf(
+                    'Issuer %s of the received message does not match the artifact issuer %s.',
+                    var_export($issuer->getValue(), true),
+                    var_export($idpEntityId, true),
+                ));
+            }
         }
 
         return $samlResponse;
